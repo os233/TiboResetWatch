@@ -2,7 +2,14 @@
 
 仅公开公告，不代表任何具体账号额度已到账。
 
-Data: [codex-reset.com](https://codex-reset.com/)
+Data: [codex-reset.com](https://codex-reset.com/) · [Reset Beacon](https://resetbeacon.com/)
+
+### 重置预告 · 2026-12-26 06:49 北京时间
+
+> Mostly propagated. Second reset landing tomorrow by 4pm PST. Enjoy the holidays. https://t.co/eERjrvivMD
+
+[X 原帖](https://x.com/thsottiaux/status/2136595292728484104)
+ · 公告时间窗口：2026-12-27 08:00 北京时间（实际到账待核对）
 
 ### 重置预告 · 2026-12-26 03:39 北京时间
 
