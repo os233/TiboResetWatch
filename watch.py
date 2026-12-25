@@ -1,0 +1,188 @@
+"""Read-only Tibo reset monitor; writes only public announcement state."""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
+
+FEED = "https://codex-reset.com/api/feed"
+CREDIT = "Data: [codex-reset.com](https://codex-reset.com/)"
+BEIJING = timezone(timedelta(hours=8))
+LABELS = {"planned": "重置预告", "completed": "完成公告", "banked": "重置卡公告", "changed": "重置计划变更"}
+MAX_AGE = timedelta(minutes=60)
+
+
+def iso(value):
+    result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if result.tzinfo is None:
+        raise ValueError("missing timezone")
+    return result.astimezone(timezone.utc)
+
+
+def local(value):
+    return iso(value).astimezone(BEIJING).strftime("%Y-%m-%d %H:%M 北京时间")
+
+
+def classify(text, kind=""):
+    s = " ".join(text.lower().split())
+    if "reset button" in s or not s:
+        return None
+    if re.search(r"\breset\b.{0,35}\b(?:postponed|delayed|cancelled|canceled)\b", s):
+        return "changed"
+    if "?" in s and not re.search(r"\b(?:back to 100%|reset (?:lands|landing|is done|is complete|has landed))", s):
+        return None
+    if re.search(r"\b(?:no|not a|not getting|won't be a)\s+(?:banked\s+)?reset\b", s):
+        return None
+    if re.search(r"\bbanked\b", s) and re.search(r"\breset[s]?\b", s) and re.search(
+        r"\b(?:land\w*|online|available|activat\w*|grant\w*|add\w*|credit\w*|giv\w*|will|gift|hand\w*|issue\w*)\b", s
+    ):
+        return "banked"
+    if ("back to 100%" in s and kind in ("candidate", "reset", "signal", "completed")) or re.search(
+        r"\b(?:reset(?:s|ting)? (?:is |are |has |have |was |were )?(?:done|complete(?:d)?|landed|online|finished)|(?:usage |rate )?limits (?:have been|are|were) reset|(?:we(?:'ve| have)|i(?:'ve| have)) reset)\b", s
+    ):
+        return "completed"
+    if re.search(r"\breset(?:s|ting)?\b", s) and (
+        re.search(r"\breset(?:s|ting)?\s+(?:lands?|landing|coming|scheduled|tomorrow|today|again|before|by|will)\b", s)
+        or re.search(r"\b(?:will|going to|tomorrow we|next .* will)\b.{0,45}\breset[s]?\b", s)
+    ):
+        return "planned"
+    return None
+
+
+def deadline(text, published):
+    # Only convert unambiguous explicit local times, not guesses like "EOD".
+    pattern = r"\b(?:before|by|at|around)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s+(PST|PDT|PT)\b"
+    m = re.search(pattern, text, re.I)
+    day = re.search(r"\b(today|tomorrow)\b", text, re.I)
+    if not m or not day:
+        return None
+    hour, minute = int(m[1]), int(m[2] or 0)
+    if not 1 <= hour <= 12 or not 0 <= minute <= 59:
+        return None
+    tz = {"PST": timezone(timedelta(hours=-8)), "PDT": timezone(timedelta(hours=-7)), "PT": ZoneInfo("America/Los_Angeles")}[m[4].upper()]
+    base = iso(published).astimezone(tz)
+    d = base.date() + timedelta(days=day[1].lower() == "tomorrow")
+    value = datetime(d.year, d.month, d.day, hour % 12 + (12 if m[3].lower() == "pm" else 0), minute, tzinfo=tz)
+    return value.astimezone(timezone.utc).isoformat()
+
+
+def fetch():
+    repo = os.environ.get("GITHUB_REPOSITORY", "os233/TiboResetWatch")
+    req = Request(FEED, headers={"Accept": "application/json", "User-Agent": f"TiboResetWatch/1.0 (+https://github.com/{repo})"})
+    with urlopen(req, timeout=20) as response:
+        data = response.read(4_000_001)
+    if len(data) > 4_000_000:
+        raise ValueError("feed too large")
+    return json.loads(data)
+
+
+def parse(data, now):
+    if data.get("stale") is not False:
+        raise ValueError("source reports stale/unavailable")
+    fetched = iso(data["fetched_at"])
+    if now - fetched > MAX_AGE or fetched - now > timedelta(minutes=5):
+        raise ValueError("feed timestamp stale or in future")
+    if data.get("profile", {}).get("handle", "").lower() != "thsottiaux":
+        raise ValueError("source account mismatch")
+    if not isinstance(data.get("tweets"), list):
+        raise ValueError("missing tweets")
+    posts = {}
+    for p in data["tweets"]:
+        if not isinstance(p, dict):
+            continue
+        pid, url, text, at = (p.get(k) for k in ("id", "url", "text", "at"))
+        if not all(isinstance(x, str) for x in (pid, url, text, at)):
+            continue
+        if not re.fullmatch(r"\d{15,25}", pid) or url != f"https://x.com/thsottiaux/status/{pid}":
+            continue
+        published = iso(at)
+        if published > now + timedelta(minutes=5):
+            continue
+        category = classify(text, str(p.get("kind", "")))
+        if category:
+            posts[pid] = {"id": pid, "url": url, "at": published.isoformat(), "category": category,
+                          "text": " ".join(text.split())[:500], "deadline": deadline(text, at)}
+    return sorted(posts.values(), key=lambda p: (p["at"], p["id"]), reverse=True), fetched
+
+
+def reconcile(previous, incoming):
+    # First run seeds known posts; historical posts never become alerts because of a cold start.
+    seen = set(previous.get("seen", []))
+    initial = not previous.get("initialized", False)
+    latest_old = previous.get("posts", [])
+    newest_old = max((p["at"] for p in latest_old), default="")
+    additions = [p for p in incoming if p["id"] not in seen and p["at"] >= newest_old]
+    merged = {p["id"]: p for p in latest_old}
+    merged.update({p["id"]: p for p in incoming})
+    posts = sorted(merged.values(), key=lambda p: (p["at"], p["id"]), reverse=True)[:50]
+    state = {"initialized": True, "seen": sorted(seen | set(merged)), "posts": posts}
+    return state, [] if initial else list(reversed(additions))
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, indent=2) + "\n"
+
+
+def safe_excerpt(text):
+    # Do not make third-party handles clickable or interpret Markdown in issue bodies.
+    return text.replace("@", "@\u200b").replace("`", "ʼ").replace("<", "‹").replace(">", "›")
+
+
+def status_markdown(state):
+    out = ["# Tibo 重置动态", "", "仅公开公告，不代表任何具体账号额度已到账。", "", CREDIT, ""]
+    for p in state["posts"][:15]:
+        out += [f"### {LABELS[p['category']]} · {local(p['at'])}", "",
+                f"> {safe_excerpt(p['text'])}", "",
+                f"[X 原帖]({p['url']})"]
+        if p.get("deadline"):
+            out += [f" · 公告时间窗口：{local(p['deadline'])}（实际到账待核对）"]
+        out.append("")
+    if not state["posts"]:
+        out.append("暂无已识别公告。")
+    return "\n".join(out) + "\n"
+
+
+def atomic_write(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    scratch = path.with_suffix(path.suffix + ".tmp")
+    scratch.write_text(content, encoding="utf-8")
+    scratch.replace(path)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--state", type=Path, default=Path("data/state.json"))
+    ap.add_argument("--status", type=Path, default=Path("data/latest.md"))
+    ap.add_argument("--alerts", type=Path, default=Path("alerts.json"))
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+    previous = json.loads(args.state.read_text(encoding="utf-8")) if args.state.exists() else {}
+    try:
+        posts, fetched = parse(fetch(), datetime.now(timezone.utc))
+        state, alerts = reconcile(previous, posts)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"数据源暂不可用或过期，保留旧状态：{exc}", file=sys.stderr)
+        return 1
+    print(f"{CREDIT} 采集于 {fetched.isoformat()}；识别 {len(posts)} 条，新公告 {len(alerts)} 条。")
+    if posts:
+        print(f"最新：{LABELS[posts[0]['category']]} {local(posts[0]['at'])} {posts[0]['url']}")
+        if posts[0].get("deadline"):
+            print(f"公告时间窗口：{local(posts[0]['deadline'])}；实际额度待核对。")
+    if not args.dry_run:
+        # Only update tracked snapshots on announcement changes.
+        if state != previous:
+            atomic_write(args.state, encode(state))
+            atomic_write(args.status, status_markdown(state))
+        atomic_write(args.alerts, encode(alerts))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
