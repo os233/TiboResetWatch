@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import re
 import sys
-from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
@@ -66,7 +65,7 @@ def deadline(text, published):
     hour, minute = int(m[1]), int(m[2] or 0)
     if not 1 <= hour <= 12 or not 0 <= minute <= 59:
         return None
-    tz = {"PST": timezone(timedelta(hours=-8)), "PDT": timezone(timedelta(hours=-7)), "PT": ZoneInfo("America/Los_Angeles")}[m[4].upper()]
+    tz = ZoneInfo("America/Los_Angeles") if m[4].upper() == "PT" else timezone(timedelta(hours=-8 if m[4].upper() == "PST" else -7))
     base = iso(published).astimezone(tz)
     d = base.date() + timedelta(days=day[1].lower() == "tomorrow")
     value = datetime(d.year, d.month, d.day, hour % 12 + (12 if m[3].lower() == "pm" else 0), minute, tzinfo=tz)
@@ -118,7 +117,8 @@ def reconcile(previous, incoming):
     initial = not previous.get("initialized", False)
     latest_old = previous.get("posts", [])
     newest_old = max((p["at"] for p in latest_old), default="")
-    additions = [p for p in incoming if p["id"] not in seen and p["at"] >= newest_old]
+    cutoff = iso(newest_old) - timedelta(hours=24) if newest_old else None
+    additions = [p for p in incoming if p["id"] not in seen and (cutoff is None or iso(p["at"]) >= cutoff)]
     merged = {p["id"]: p for p in latest_old}
     merged.update({p["id"]: p for p in incoming})
     posts = sorted(merged.values(), key=lambda p: (p["at"], p["id"]), reverse=True)[:50]
@@ -146,7 +146,7 @@ def status_markdown(state):
         out.append("")
     if not state["posts"]:
         out.append("暂无已识别公告。")
-    return "\n".join(out) + "\n"
+    return "\n".join(out).rstrip() + "\n"
 
 
 def atomic_write(path, content):
