@@ -1,6 +1,6 @@
 import json
 import unittest
-from unittest.mock import patch, mock_open
+from unittest.mock import patch
 import notify
 
 POST = {
