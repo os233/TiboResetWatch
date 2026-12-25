@@ -1,0 +1,52 @@
+{
+  "initialized": true,
+  "seen": [
+    "2131494304573215049",
+    "2131602423676641488",
+    "2134162240869916889",
+    "2134413765903069224",
+    "2136547424890200433"
+  ],
+  "posts": [
+    {
+      "id": "2136547424890200433",
+      "url": "https://x.com/thsottiaux/status/2136547424890200433",
+      "at": "2026-12-25T19:39:35+00:00",
+      "category": "planned",
+      "text": "Reset lands before 1pm PST today. Hope you have a fabulous day.",
+      "deadline": "2026-12-25T21:00:00+00:00"
+    },
+    {
+      "id": "2134413765903069224",
+      "url": "https://x.com/thsottiaux/status/2134413765903069224",
+      "at": "2026-12-19T22:21:11+00:00",
+      "category": "completed",
+      "text": "Back to 100%. What will you do this weekend? https://t.co/gjEoQM5ZWq",
+      "deadline": null
+    },
+    {
+      "id": "2134162240869916889",
+      "url": "https://x.com/thsottiaux/status/2134162240869916889",
+      "at": "2026-12-19T05:41:43+00:00",
+      "category": "planned",
+      "text": "OK fine. Reset landing tomorrow by 4pm PST. Merry GPT-6.3 Astra. https://t.co/iOBNi47gWr",
+      "deadline": "2026-12-20T00:00:00+00:00"
+    },
+    {
+      "id": "2131602423676641488",
+      "url": "https://x.com/thsottiaux/status/2131602423676641488",
+      "at": "2026-12-12T04:09:55+00:00",
+      "category": "completed",
+      "text": "Happy GPT-6.3 Astra day. Reset landed. https://t.co/OX5wriCWkq https://t.co/ShlqcmZSAj",
+      "deadline": null
+    },
+    {
+      "id": "2131494304573215049",
+      "url": "https://x.com/thsottiaux/status/2131494304573215049",
+      "at": "2026-12-11T21:00:18+00:00",
+      "category": "planned",
+      "text": "Fun fact, 3X usage for GPT-6.3 Astra means that the resets hit 3X harder 👀 Another fun fact, today is OpenAI's 11th birthday. It's December 11. Tweet went out at 11:11. Two reasons to celebrate. Reset lands by 8pm PST. Enjoy. https://t.co/tEHTZRENg4",
+      "deadline": "2026-12-12T04:00:00+00:00"
+    }
+  ]
+}
