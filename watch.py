@@ -12,7 +12,8 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 FEED = "https://codex-reset.com/api/feed"
-CREDIT = "Data: [codex-reset.com](https://codex-reset.com/)"
+BEACON = "https://resetbeacon.com/api/forecast?live=1"
+CREDIT = "Data: [codex-reset.com](https://codex-reset.com/) · [Reset Beacon](https://resetbeacon.com/)"
 BEIJING = timezone(timedelta(hours=8))
 LABELS = {"planned": "重置预告", "completed": "完成公告", "banked": "重置卡公告", "changed": "重置计划变更"}
 MAX_AGE = timedelta(minutes=60)
@@ -72,9 +73,9 @@ def deadline(text, published):
     return value.astimezone(timezone.utc).isoformat()
 
 
-def fetch():
+def fetch(url=FEED):
     repo = os.environ.get("GITHUB_REPOSITORY", "os233/TiboResetWatch")
-    req = Request(FEED, headers={"Accept": "application/json", "User-Agent": f"TiboResetWatch/1.0 (+https://github.com/{repo})"})
+    req = Request(url, headers={"Accept": "application/json", "User-Agent": f"TiboResetWatch/1.0 (+https://github.com/{repo})"})
     with urlopen(req, timeout=20) as response:
         data = response.read(4_000_001)
     if len(data) > 4_000_000:
@@ -109,6 +110,52 @@ def parse(data, now):
             posts[pid] = {"id": pid, "url": url, "at": published.isoformat(), "category": category,
                           "text": " ".join(text.split())[:500], "deadline": deadline(text, at)}
     return sorted(posts.values(), key=lambda p: (p["at"], p["id"]), reverse=True), fetched
+
+
+
+def parse_beacon(data, now):
+    """Normalize the documented public answer.posts contract, not its predictions."""
+    if not isinstance(data, dict):
+        raise ValueError("Reset Beacon response is not an object")
+    fetched = iso(data["calculatedAt"])
+    valid_until = iso(data["validUntil"])
+    if now - fetched > MAX_AGE or fetched - now > timedelta(minutes=5) or valid_until < now:
+        raise ValueError("Reset Beacon timestamp stale or in future")
+    answer = data.get("answer")
+    if not isinstance(answer, dict) or answer.get("state") in (None, "checking", "stale", "unavailable"):
+        raise ValueError("Reset Beacon status unavailable")
+    if not isinstance(answer.get("posts"), list):
+        raise ValueError("Reset Beacon missing answer.posts")
+    tweets = []
+    for post in answer["posts"]:
+        if not isinstance(post, dict) or str(post.get("authorHandle", "")).lower() != "thsottiaux":
+            continue
+        tweets.append({"id": post.get("postId"), "url": post.get("sourceUrl"),
+                       "at": post.get("publishedAt"), "text": post.get("quote"),
+                       "kind": "signal"})
+    normalized = {"stale": False, "fetched_at": fetched.isoformat(),
+                  "profile": {"handle": "thsottiaux"}, "tweets": tweets}
+    return parse(normalized, now)
+
+
+def read_sources(now, fetcher=fetch):
+    """Always check both sources: fresh transport does not guarantee fresh posts."""
+    merged = {}
+    checks = []
+    for name, url, parser in (("Reset Beacon", BEACON, parse_beacon),
+                              ("codex-reset.com", FEED, parse)):
+        try:
+            posts, fetched = parser(fetcher(url), now)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            print(f"{name} 数据源暂不可用：{exc}", file=sys.stderr)
+            continue
+        checks.append((name, fetched))
+        # Canonical primary wins duplicate IDs. Beacon supplies missing posts.
+        merged.update({post["id"]: post for post in posts})
+    if not checks:
+        raise ValueError("all public announcement sources unavailable")
+    posts = sorted(merged.values(), key=lambda p: (p["at"], p["id"]), reverse=True)
+    return posts, checks
 
 
 def reconcile(previous, incoming):
@@ -165,12 +212,13 @@ def main():
     args = ap.parse_args()
     previous = json.loads(args.state.read_text(encoding="utf-8")) if args.state.exists() else {}
     try:
-        posts, fetched = parse(fetch(), datetime.now(timezone.utc))
+        posts, checks = read_sources(datetime.now(timezone.utc))
         state, alerts = reconcile(previous, posts)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(f"数据源暂不可用或过期，保留旧状态：{exc}", file=sys.stderr)
         return 1
-    print(f"{CREDIT} 采集于 {fetched.isoformat()}；识别 {len(posts)} 条，新公告 {len(alerts)} 条。")
+    print(f"{CREDIT}；可用来源：" + "；".join(f"{name} {fetched.isoformat()}" for name, fetched in checks))
+    print(f"识别 {len(posts)} 条，新公告 {len(alerts)} 条。")
     if posts:
         print(f"最新：{LABELS[posts[0]['category']]} {local(posts[0]['at'])} {posts[0]['url']}")
         if posts[0].get("deadline"):

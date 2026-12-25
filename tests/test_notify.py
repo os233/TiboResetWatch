@@ -31,6 +31,14 @@ class NotifyTests(unittest.TestCase):
         notify.main()
         run.assert_not_called()
 
+    @patch.dict("os.environ", {"GITHUB_REPOSITORY": "example/fixture"})
+    @patch("notify.Path.read_text", return_value=json.dumps([POST]))
+    @patch("notify.subprocess.check_output", return_value=json.dumps([{"title": f"Tibo · 完成公告 [{POST['id']}]"}]))
+    @patch("notify.subprocess.run")
+    def test_id_dedup_even_if_category_changed(self, run, *_):
+        notify.main()
+        run.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
