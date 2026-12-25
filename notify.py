@@ -15,7 +15,7 @@ def main():
     titles = {item["title"] for item in json.loads(subprocess.check_output(cmd, text=True))}
     for post in alerts:
         title = f"Tibo · {LABELS[post['category']]} [{post['id']}]"
-        if title in titles:
+        if any(existing.endswith(f" [{post['id']}]") for existing in titles):
             continue
         when = f"公告时间窗口：{local(post['deadline'])}（实际到账未确认）\n\n" if post.get("deadline") else ""
         body = f"{local(post['at'])}\n\n> {safe_excerpt(post['text'])}\n\n{when}[X 原帖]({post['url']})\n\n{CREDIT}\n\n公开公告并不证明个人账户额度到账。"
