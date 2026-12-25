@@ -57,6 +57,12 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(alerts, [next_post])
         self.assertEqual(reconcile(state2, [next_post, *posts])[1], [])
 
+    def test_recent_out_of_order_post_notified(self):
+        posts, _ = parse(FEED, NOW)
+        state, _ = reconcile({}, posts)
+        late = dict(posts[0], id="2136547424890200434", at="2026-12-25T19:00:00+00:00")
+        self.assertEqual(reconcile(state, [late, *posts])[1], [late])
+
     def test_old_backfill_not_notified(self):
         posts, _ = parse(FEED, NOW)
         state, _ = reconcile({}, posts)
