@@ -36,4 +36,3 @@ Data: [codex-reset.com](https://codex-reset.com/)
 
 [X 原帖](https://x.com/thsottiaux/status/2131494304573215049)
  · 公告时间窗口：2026-12-12 12:00 北京时间（实际到账待核对）
-
