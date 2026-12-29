@@ -4,6 +4,18 @@
 
 Data: [codex-reset.com](https://codex-reset.com/) · [Reset Beacon](https://resetbeacon.com/)
 
+### 重置预告 · 2026-12-29 08:58 北京时间
+
+> We will reset again tomorrow
+
+[X 原帖](https://x.com/thsottiaux/status/2137714741552595054)
+
+### 重置预告 · 2026-12-29 07:03 北京时间
+
+> We thought about shipping some spyware, but instead we're going to stick to the script and ship a reset by 4pm PST. Enjoy.
+
+[X 原帖](https://x.com/thsottiaux/status/2137685978311720999)
+
 ### 重置预告 · 2026-12-26 06:49 北京时间
 
 > Mostly propagated. Second reset landing tomorrow by 4pm PST. Enjoy the holidays. https://t.co/eERjrvivMD

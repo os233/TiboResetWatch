@@ -6,9 +6,27 @@
     "2134162240869916889",
     "2134413765903069224",
     "2136547424890200433",
-    "2136595292728484104"
+    "2136595292728484104",
+    "2137685978311720999",
+    "2137714741552595054"
   ],
   "posts": [
+    {
+      "id": "2137714741552595054",
+      "url": "https://x.com/thsottiaux/status/2137714741552595054",
+      "at": "2026-12-29T00:58:05+00:00",
+      "category": "planned",
+      "text": "We will reset again tomorrow",
+      "deadline": null
+    },
+    {
+      "id": "2137685978311720999",
+      "url": "https://x.com/thsottiaux/status/2137685978311720999",
+      "at": "2026-12-28T23:03:48+00:00",
+      "category": "planned",
+      "text": "We thought about shipping some spyware, but instead we're going to stick to the script and ship a reset by 4pm PST. Enjoy.",
+      "deadline": null
+    },
     {
       "id": "2136595292728484104",
       "url": "https://x.com/thsottiaux/status/2136595292728484104",
