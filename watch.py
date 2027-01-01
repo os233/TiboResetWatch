@@ -30,6 +30,29 @@ def local(value):
     return iso(value).astimezone(BEIJING).strftime("%Y-%m-%d %H:%M 北京时间")
 
 
+# "Another one" needs both a reset antecedent and an explicit future cue.
+# Isolate the closing announcement from unrelated dates in long posts.
+FOLLOW_UP = re.compile(
+    r"\b(?:"
+    r"(?:the )?last reset(?: of the \w+)?[,.:] (?:i|we) (?:had |have )?(?:already )?"
+    r"scheduled another (?:one|reset)[.!] see you tomorrow[.!]?"
+    r"|(?:plus |pro |codex )?reset\b[^.!?]{0,60}[.!] tomorrow there is another one(?: to [^.!?]{1,40})?[.!] "
+    r"lands by \d{1,2}(?::\d{2})? ?(?:am|pm) (?:pst|pdt|pt)[.!]?"
+    r")(?: https://t\.co/\w+)?$",
+    re.I,
+)
+
+
+def follow_up(text):
+    match = FOLLOW_UP.search(text)
+    if not match:
+        return None
+    context = text[max(0, match.start() - 20):]
+    if re.search(r"\b(?:not|never|no|password|device|factory|phone|button|meeting)\b|n['’]t\b", context, re.I):
+        return None
+    return match[0]
+
+
 def classify(text, kind=""):
     s = " ".join(text.lower().split())
     if "reset button" in s or not s:
@@ -40,6 +63,8 @@ def classify(text, kind=""):
         return None
     if re.search(r"\b(?:no|not a|not getting|won't be a)\s+(?:banked\s+)?reset\b", s):
         return None
+    if re.fullmatch(r"tomorrow\s*=\s*reset[.!]?", s) or follow_up(s):
+        return "planned"
     if re.search(r"\bbanked\b", s) and re.search(r"\breset[s]?\b", s) and re.search(
         r"\b(?:land\w*|online|available|activat\w*|grant\w*|add\w*|credit\w*|giv\w*|will|gift|hand\w*|issue\w*)\b", s
     ):
@@ -107,8 +132,11 @@ def parse(data, now):
             continue
         category = classify(text, str(p.get("kind", "")))
         if category:
+            summary = " ".join(text.split())
+            if category == "planned":
+                summary = follow_up(summary) or summary
             posts[pid] = {"id": pid, "url": url, "at": published.isoformat(), "category": category,
-                          "text": " ".join(text.split())[:500], "deadline": deadline(text, at)}
+                          "text": summary[:500], "deadline": deadline(summary, at)}
     return sorted(posts.values(), key=lambda p: (p["at"], p["id"]), reverse=True), fetched
 
 
