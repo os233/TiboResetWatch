@@ -7,6 +7,7 @@
 - 有明确的 PST/PDT/PT 时刻时转换为北京时间；不猜测未公布的时间，也不把公告当作个人额度到账。
 - GitHub Actions 每 5 分钟计划检查一次，避开整点，只有识别状态变化才提交。通过 Issues 提醒新公告，帖子 ID 去重；初次运行只同步已知记录，不补发历史提醒。
 - 每轮分别检查两个公开来源，按 X 原帖 ID 合并去重；任一来源可用则继续，两个都不可用时保留旧状态并将本次检查标为失败。
+- 检查日志分别显示来源数据时间和源内最新公告时间（数据新鲜不代表原帖齐全）；Issues 通过机器人发布的公告标记按原帖 ID 去重，即使标题修改也不会重复提醒；5 分钟是计划间隔，并非送达保证。
 
 **Data: [codex-reset.com](https://codex-reset.com/)** · [数据接口及使用规则](https://codex-reset.com/developers/)；[Reset Beacon](https://resetbeacon.com/) · [公开 API](https://resetbeacon.com/api/docs/)。本项目非 OpenAI 官方服务；两个独立来源均可能漏报或延迟，GitHub 定时运行也可能排队或错过。不是秒级实时服务；公开仓库使用标准 Linux runner 时运行分钟免费。公告分类为本项目规则判断，核实请打开原帖。没有新公告不代表一定没有重置；账户额度需在 [ChatGPT 使用情况](https://chatgpt.com/settings/usage) 自行查看。
 
