@@ -23,7 +23,10 @@ def iso(value):
     result = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if result.tzinfo is None:
         raise ValueError("missing timezone")
-    return result.astimezone(timezone.utc)
+    try:
+        return result.astimezone(timezone.utc)
+    except OverflowError as exc:
+        raise ValueError("timestamp out of range") from exc
 
 
 def local(value):
@@ -53,16 +56,34 @@ def follow_up(text):
     return match[0]
 
 
+# Only a standalone, present-tense gift, not "you will enjoy ... tomorrow".
+USAGE_GIFT = re.compile(
+    r"(?:^|[.!] )enjoy (?:a |your )?(?:full )?(?:codex )?usage reset"
+    r"(?: now| to start the year(?: in style)?)?[.!]*(?: https://t\.co/\w+)?$"
+)
+
+
 def classify(text, kind=""):
     s = " ".join(text.lower().split())
     if "reset button" in s or not s:
         return None
-    if re.search(r"\breset\b.{0,35}\b(?:postponed|delayed|cancelled|canceled)\b", s):
+    if re.fullmatch(r"[^.!?]*\?(?: https://t\.co/\w+)?", s):
+        return None
+    if re.search(r"\b(?:password|device|factory|phone|router) resets?\b"
+                 r"|\breset(?:s|ting)? (?:the |my |your |our |a )?(?:password|device|phone|router)\b", s):
+        return None
+    change = re.search(r"\breset\b(.{0,35}?)\b(?:postponed|delayed|cancelled|canceled)\b", s)
+    if change and not re.search(r"\b(?:not|never)\b|n['’]t\b", change[1]):
         return "changed"
     if "?" in s and not re.search(r"\b(?:back to 100%|reset (?:lands|landing|is done|is complete|has landed))", s):
         return None
     if re.search(r"\b(?:no|not a|not getting|won't be a)\s+(?:banked\s+)?reset\b", s):
         return None
+    if "usage reset" in s:
+        if re.search(r"(?:\b(?:not|never|no)|n['’]t)\b[^.!?]{0,50}\busage reset\b", s):
+            return None
+        if USAGE_GIFT.search(s) and not re.search(r"\b(?:tomorrow|later|next|scheduled|not until)\b", s):
+            return "completed"
     if re.fullmatch(r"tomorrow\s*=\s*reset[.!]?", s) or follow_up(s):
         return "planned"
     if re.search(r"\bbanked\b", s) and re.search(r"\breset[s]?\b", s) and re.search(
@@ -119,17 +140,24 @@ def parse(data, now):
     if not isinstance(data.get("tweets"), list):
         raise ValueError("missing tweets")
     posts = {}
+    valid_times = invalid_times = 0
     for p in data["tweets"]:
         if not isinstance(p, dict):
             continue
         pid, url, text, at = (p.get(k) for k in ("id", "url", "text", "at"))
-        if not all(isinstance(x, str) for x in (pid, url, text, at)):
+        if not all(isinstance(x, str) for x in (pid, url, text)):
             continue
         if not re.fullmatch(r"\d{15,25}", pid) or url != f"https://x.com/thsottiaux/status/{pid}":
             continue
-        published = iso(at)
-        if published > now + timedelta(minutes=5):
+        try:
+            published = iso(at) if isinstance(at, str) else None
+            if published is None or published > now + timedelta(minutes=5):
+                raise ValueError("missing or future timestamp")
+        except ValueError:
+            invalid_times += 1
+            print(f"忽略时间无效的原帖：{pid}", file=sys.stderr)
             continue
+        valid_times += 1
         category = classify(text, str(p.get("kind", "")))
         if category:
             summary = " ".join(text.split())
@@ -137,6 +165,8 @@ def parse(data, now):
                 summary = follow_up(summary) or summary
             posts[pid] = {"id": pid, "url": url, "at": published.isoformat(), "category": category,
                           "text": summary[:500], "deadline": deadline(summary, at)}
+    if invalid_times and not valid_times:
+        raise ValueError("all valid-account posts have invalid timestamps")
     return sorted(posts.values(), key=lambda p: (p["at"], p["id"]), reverse=True), fetched
 
 
@@ -178,6 +208,8 @@ def read_sources(now, fetcher=fetch):
             print(f"{name} 数据源暂不可用：{exc}", file=sys.stderr)
             continue
         checks.append((name, fetched))
+        newest = local(posts[0]["at"]) if posts else "无"
+        print(f"{name}：数据时间 {local(fetched.isoformat())}，源内最新公告 {newest}。")
         # Canonical primary wins duplicate IDs. Beacon supplies missing posts.
         merged.update({post["id"]: post for post in posts})
     if not checks:
@@ -245,12 +277,14 @@ def main():
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(f"数据源暂不可用或过期，保留旧状态：{exc}", file=sys.stderr)
         return 1
-    print(f"{CREDIT}；可用来源：" + "；".join(f"{name} {fetched.isoformat()}" for name, fetched in checks))
+    print(f"{CREDIT}；可用来源 {len(checks)}/2。")
     print(f"识别 {len(posts)} 条，新公告 {len(alerts)} 条。")
-    if posts:
-        print(f"最新：{LABELS[posts[0]['category']]} {local(posts[0]['at'])} {posts[0]['url']}")
-        if posts[0].get("deadline"):
-            print(f"公告时间窗口：{local(posts[0]['deadline'])}；实际额度待核对。")
+    if state["posts"]:
+        latest = state["posts"][0]
+        origin = "本轮" if any(p["id"] == latest["id"] for p in posts) else "历史留存"
+        print(f"已知最新（{origin}）：{LABELS[latest['category']]} {local(latest['at'])} {latest['url']}")
+        if latest.get("deadline"):
+            print(f"公告时间窗口：{local(latest['deadline'])}；实际额度待核对。")
     if not args.dry_run:
         # Only update tracked snapshots on announcement changes.
         if state != previous:

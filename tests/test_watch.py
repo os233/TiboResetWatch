@@ -20,7 +20,52 @@ MIXED = ("Plus reset got a bit stuck, but done now. Tomorrow there is another on
          "to celebrate the holidays. Lands by 4pm PST. https://t.co/kNRVie2zPr")
 
 
+NEW_YEAR = ("Happy new year to everyone in Europe and Asia. And soon to the rest of the world. "
+            "Here is to an amazing 2027 ahead of us. Enjoy a full usage reset to start the year "
+            "in style. https://t.co/U3VdjwTKr7")
+
+
 class WatchTests(unittest.TestCase):
+    def test_usage_reset_announcement(self):
+        for text in (NEW_YEAR, "Enjoy your full Codex usage reset!", "Enjoy a usage reset now."):
+            self.assertEqual(classify(text), "completed")
+        for text in ("Enjoy a full usage reset?", "Don't enjoy a full usage reset.",
+                     "You will not enjoy a full usage reset.", "If only I could enjoy a full usage reset.",
+                     "Enjoy a full factory reset.", "Enjoy a full usage reset next week.",
+                     "Tomorrow. Enjoy a full usage reset!", "Enjoy a full usage reset simulator.",
+                     "Not until Friday. Enjoy a full usage reset!"):
+            with self.subTest(text=text):
+                self.assertIsNone(classify(text))
+        self.assertEqual(classify("You will enjoy a full usage reset tomorrow."), "planned")
+
+    def test_new_year_seen_snapshot_backfills_without_alert(self):
+        pid = "2138805081932001443"
+        now = datetime(2027, 1, 1, 2, tzinfo=timezone.utc)
+        tweet = dict(POST, id=pid, url=f"https://x.com/thsottiaux/status/{pid}",
+                     at="2027-01-01T01:10:43Z", text=NEW_YEAR)
+        posts, _ = parse(dict(FEED, fetched_at=now.isoformat(), tweets=[tweet]), now)
+        persisted = json.loads((Path(__file__).resolve().parents[1] / "data" / "state.json").read_text(encoding="utf-8"))
+        self.assertIn(pid, persisted["seen"])
+        older, _ = parse(FEED, NOW)
+        previous = {"initialized": True, "seen": [pid, POST["id"]], "posts": older}
+        state, alerts = reconcile(previous, posts)
+        self.assertEqual(state["posts"][0]["id"], pid)
+        self.assertEqual(state["posts"][0]["category"], "completed")
+        self.assertEqual(alerts, [])
+        fresh = dict(posts[0], id="9999999999999999999", at=now.isoformat())
+        state, alerts = reconcile(state, [fresh, *posts])
+        self.assertEqual(alerts, [fresh])
+        self.assertEqual(reconcile(state, [fresh, *posts])[1], [])
+        # The retained snapshot is bounded to 50 posts; a known older ID does
+        # not become an alert just because it has aged out of those posts.
+        newer = [dict(fresh, id=str(9900000000000000000 + i),
+                      at=f"2027-01-02T03:{i:02d}:00+00:00") for i in range(51)]
+        state, _ = reconcile(state, newer)
+        self.assertEqual(len(state["posts"]), 50)
+        self.assertNotIn(pid, {p["id"] for p in state["posts"]})
+        self.assertIn(pid, state["seen"])
+        self.assertEqual(reconcile(state, posts)[1], [])
+
     def test_reset_shorthand(self):
         for text in ("Tomorrow = Reset", "TOMORROW=reset!", "Tomorrow  =\n Reset."):
             self.assertEqual(classify(text), "planned")
@@ -90,6 +135,21 @@ class WatchTests(unittest.TestCase):
     def test_completion(self):
         self.assertEqual(classify("Back to 100%. What will you do this weekend?", "candidate"), "completed")
         self.assertEqual(classify("Reset is done"), "completed")
+
+    def test_changed_requires_affirmative_statement(self):
+        self.assertEqual(classify("Your usage reset is delayed."), "changed")
+        for text in ("Your usage reset is not delayed.", "Reset isn't cancelled."):
+            self.assertIsNone(classify(text))
+
+    def test_single_questions_and_unrelated_resets(self):
+        for text in ("Is the reset delayed?", "Is the reset complete?",
+                     "Is the reset complete? https://t.co/abc",
+                     "We have reset the password", "I have reset my phone.",
+                     "Device reset is complete.", "Factory reset done."):
+            with self.subTest(text=text):
+                self.assertIsNone(classify(text))
+        self.assertEqual(classify("The reset is complete. What will you do with it?"), "completed")
+        self.assertEqual(classify("We have reset Codex usage."), "completed")
 
     def test_banked(self):
         self.assertEqual(classify("Banked reset is online"), "banked")
