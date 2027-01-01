@@ -4,6 +4,24 @@
 
 Data: [codex-reset.com](https://codex-reset.com/) · [Reset Beacon](https://resetbeacon.com/)
 
+### 完成公告 · 2027-01-01 09:10 北京时间
+
+> Happy new year to everyone in Europe and Asia. And soon to the rest of the world. Here is to an amazing 2027 ahead of us. Enjoy a full usage reset to start the year in style. https://t.co/U3VdjwTKr7
+
+[X 原帖](https://x.com/thsottiaux/status/2138805081932001443)
+
+### 重置预告 · 2026-12-31 13:36 北京时间
+
+> Tomorrow = Reset
+
+[X 原帖](https://x.com/thsottiaux/status/2138509638547222619)
+
+### 重置预告 · 2026-12-31 12:13 北京时间
+
+> the last reset of the year, I had already scheduled another one. See you tomorrow.
+
+[X 原帖](https://x.com/thsottiaux/status/2138488687654748540)
+
 ### 重置预告 · 2026-12-29 08:58 北京时间
 
 > We will reset again tomorrow
@@ -15,6 +33,13 @@ Data: [codex-reset.com](https://codex-reset.com/) · [Reset Beacon](https://rese
 > We thought about shipping some spyware, but instead we're going to stick to the script and ship a reset by 4pm PST. Enjoy.
 
 [X 原帖](https://x.com/thsottiaux/status/2137685978311720999)
+
+### 重置预告 · 2026-12-27 09:21 北京时间
+
+> Plus reset got a bit stuck, but done now. Tomorrow there is another one to celebrate the holidays. Lands by 4pm PST. https://t.co/kNRVie2zPr
+
+[X 原帖](https://x.com/thsottiaux/status/2136995950824673692)
+ · 公告时间窗口：2026-12-28 08:00 北京时间（实际到账待核对）
 
 ### 重置预告 · 2026-12-26 06:49 北京时间
 
